@@ -1,5 +1,30 @@
+# Environment variables
 .env
+
+# Python
 venv/
 __pycache__/
 *.pyc
+
+# Uploaded files
 uploads/
+
+# Node
+node_modules/
+frontend/node_modules/
+
+# Cache
+.cache/
+frontend/.cache/
+
+# Build
+build/
+dist/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
