@@ -1,0 +1,189 @@
+.sidebar {
+  width: 260px;
+  height: 100vh;
+  position: fixed;
+  top: 0;
+  left: 0;
+  background-color: #f8f9fa; /* Light gray for light mode */
+  color: #333333;
+  display: flex;
+  flex-direction: column;
+  z-index: 1030;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  border-right: 1px solid #dee2e6;
+}
+
+.sidebar-brand-container {
+  height: 70px;
+  background-color: #e9ecef;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 15px;
+  padding: 0 16px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--border-color) !important;
+}
+
+.brand-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #002d62; /* Tata Steel Blue */
+  margin: 0;
+  line-height: 1.2;
+}
+
+.brand-subname {
+  font-size: 0.65rem;
+  font-weight: 500;
+  letter-spacing: 0.5px;
+  color: #333333; /* Darker for light mode visibility */
+  margin: 0;
+  line-height: 1.2;
+}
+
+.sidebar-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.menu-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: rgba(0, 0, 0, 0.8);
+}
+
+.menu-group-header {
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+  color: #212529; /* Very dark gray for high visibility in light mode */
+  cursor: pointer;
+  transition: color 0.2s ease;
+  display: flex;
+  align-items: center;
+}
+
+.menu-group-header:hover {
+  color: #000000;
+}
+
+.menu-item {
+  color: rgba(0, 0, 0, 0.75);
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: all 0.25s ease;
+  border-left: 3px solid transparent;
+}
+
+.menu-item:hover {
+  color: #000000;
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.menu-item.active {
+  color: #ff4500;
+  background-color: rgba(255, 69, 0, 0.1); /* Orange brand tint */
+  border-left: 3px solid #ff4500; /* Tata orange accent */
+  font-weight: 600;
+}
+
+.menu-item.active svg {
+  color: #ff4500;
+}
+
+/* --- Dark Mode Sidebar Overrides --- */
+body.dark-mode .sidebar {
+  background-color: #0c2340; /* Tata Steel deep blue */
+  color: #ffffff;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+body.dark-mode .sidebar-brand-container {
+  background-color: #091a30;
+}
+
+body.dark-mode .brand-name {
+  color: #ffffff;
+}
+
+body.dark-mode .brand-subname {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+body.dark-mode .menu-group-header {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+body.dark-mode .menu-group-header:hover {
+  color: #ffffff;
+}
+
+body.dark-mode .menu-item {
+  color: rgba(255, 255, 255, 0.75);
+}
+
+body.dark-mode .menu-item:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+body.dark-mode .menu-item.active {
+  color: #ffffff;
+  background-color: rgba(255, 69, 0, 0.15);
+}
+
+
+.text-danger-hover:hover {
+  color: #dc3545 !important;
+}
+
+.animate-slide-down {
+  animation: slideDown 0.3s ease-out forwards;
+  overflow: hidden;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    max-height: 0;
+  }
+  to {
+    opacity: 1;
+    max-height: 500px;
+  }
+}
+
+/* Collapsed Sidebar Styles */
+.sidebar.collapsed {
+  width: 70px;
+}
+
+.sidebar.collapsed .sidebar-brand-container {
+  padding: 0 !important;
+  justify-content: center;
+}
+
+.sidebar.collapsed .brand-logo svg {
+  width: 32px;
+  height: 32px;
+}
+
+.sidebar.collapsed .menu-item {
+  justify-content: center;
+  padding: 10px 0 !important;
+  gap: 0 !important;
+}
+
+.sidebar.collapsed .menu-item svg {
+  margin: 0 !important;
+}
+
+.sidebar.collapsed .collapsed-group-icon {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 0.5rem;
+}
