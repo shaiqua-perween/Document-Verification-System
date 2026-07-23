@@ -17,6 +17,7 @@ import apiService from './services/api';
 import Sidebar from './components/Sidebar';
 import LoginPage from './components/LoginPage';
 import RecordDetailsModal from './components/RecordDetailsModal';
+import ChatbotWidget from './components/ChatbotWidget';
 
 // Import Pages
 import Dashboard from './pages/Dashboard';
@@ -257,25 +258,25 @@ function App() {
               <Route path="/upload" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser}><UploadPage /></ProtectedRoute>} />
               <Route path="/history" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser}><VerificationHistory /></ProtectedRoute>} />
               <Route path="/admin-dashboard" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser} roleRequired="admin"><AdminDashboard /></ProtectedRoute>} />
-              <Route path="/user-verification" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser} roleRequired="admin"><UserVerification /></ProtectedRoute>} />
+              <Route path="/user-verification" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser} roleRequired="admin"><UserVerification onViewDetails={openDetailsModal} /></ProtectedRoute>} />
               <Route path="/profile" element={<ProtectedRoute isAuthenticated={isAuthenticated} currentUser={currentUser}><Profile currentUser={currentUser} onUserUpdated={refreshCurrentUser} /></ProtectedRoute>} />
               {/* Default router fallback redirects */}
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
+          
+            {/* Sticky Corporate Footer moved inside scrollable content so it appears when scrolled */}
+            <footer className="bg-light text-white-50 text-center py-3 border-top border-secondary mt-4">
+              <div className="container-fluid d-flex flex-column flex-sm-row justify-content-between align-items-center px-4">
+                <span className="extra-small font-outfit text-muted">
+                  © {new Date().getFullYear()} Tata Steel Utilities and Infrastructure Services Limited. All rights reserved.
+                </span>
+                <span className="extra-small font-outfit text-muted d-flex align-items-center gap-1">
+                  <FiCheckCircle className="text-success" />
+                  ISO 27001 Certified System
+                </span>
+              </div>
+            </footer>
           </main>
-
-          {/* Sticky Corporate Footer */}
-          <footer className="bg-light text-white-50 text-center py-3 border-top border-secondary mt-auto">
-            <div className="container-fluid d-flex flex-column flex-sm-row justify-content-between align-items-center px-4">
-              <span className="extra-small font-outfit text-muted">
-                © {new Date().getFullYear()} Tata Steel Utilities and Infrastructure Services Limited. All rights reserved.
-              </span>
-              <span className="extra-small font-outfit text-muted d-flex align-items-center gap-1">
-                <FiCheckCircle className="text-success" />
-                ISO 27001 Certified System
-              </span>
-            </div>
-          </footer>
 
         </div>
       </div>
@@ -291,6 +292,9 @@ function App() {
           setIsEditMode(false);
         }}
       />
+
+      {/* Floating AI Assistant Chatbot */}
+      <ChatbotWidget user={currentUser} activeRecordId={selectedRecord?.id} />
     </Router>
   );
 }

@@ -5,6 +5,7 @@ import traceback
 import numpy as np
 import cv2
 import easyocr
+from services.fraud_detection import inspect_document_authenticity
 
 
 # ---------------------------------------------------------------------------
@@ -52,6 +53,65 @@ def preprocess_image(image_path: str) -> np.ndarray:
     return img
 
 
+def sort_ocr_results(results: list) -> list:
+    """
+    Sort OCR text detections robustly.
+    Instead of hard y-buckets (which are highly sensitive to minor tilts and baseline variations),
+    this groups boxes into the same line if their vertical overlap is >50% of their heights,
+    sorts boxes within each line left-to-right (x-coordinate), and sorts lines top-to-bottom.
+    """
+    if not results:
+        return []
+        
+    # Sort initially by top y-coordinate
+    results_sorted = sorted(results, key=lambda r: r[0][0][1])
+    
+    lines = []
+    for r in results_sorted:
+        box, text_val, conf = r
+        y_top = box[0][1]
+        y_bottom = box[2][1]
+        height = y_bottom - y_top
+        
+        placed = False
+        for line in lines:
+            ref_box = line[0][0]
+            ref_top = ref_box[0][1]
+            ref_bottom = ref_box[2][1]
+            ref_height = ref_bottom - ref_top
+            
+            # Calculate vertical overlap span
+            overlap_top = max(y_top, ref_top)
+            overlap_bottom = min(y_bottom, ref_bottom)
+            overlap = max(0, overlap_bottom - overlap_top)
+            
+            # If vertical overlap is more than 50% of the height of either box, group them
+            if overlap > 0.5 * min(height, ref_height):
+                line.append(r)
+                placed = True
+                break
+                
+        if not placed:
+            lines.append([r])
+            
+    # Sort boxes left-to-right in each line, and calculate average y of the line
+    sorted_lines = []
+    for line in lines:
+        line_sorted = sorted(line, key=lambda r: r[0][0][0])
+        avg_y = sum(r[0][0][1] for r in line_sorted) / len(line_sorted)
+        sorted_lines.append((avg_y, line_sorted))
+        
+    # Sort the lines themselves top-to-bottom
+    sorted_lines.sort(key=lambda x: x[0])
+    
+    # Flatten sorted lines back into a single list
+    final_results = []
+    for _, line_list in sorted_lines:
+        final_results.extend(line_list)
+        
+    return final_results
+
+
 def run_ocr(image_path: str) -> tuple:
     """
     Run EasyOCR on the image.
@@ -69,8 +129,8 @@ def run_ocr(image_path: str) -> tuple:
 
     results = [r for r in results if r[2] >= 0.15]
 
-    # Sort top-to-bottom then left-to-right (20px y-bucket groups same-line words)
-    results.sort(key=lambda r: (round(r[0][0][1] / 20) * 20, r[0][0][0]))
+    # Sort robustly using overlap grouping (top-to-bottom, left-to-right)
+    results = sort_ocr_results(results)
 
     lines = [r[1].strip() for r in results if r[1].strip()]
     raw_text = "\n".join(lines)
@@ -398,6 +458,39 @@ def extract_gender(text: str) -> str | None:
     return None
 
 
+def post_process_address(addr: str) -> str:
+    """Correct classic OCR flaws in extracted address text, especially for Singhbhum / Jamshedpur region."""
+    if not addr:
+        return addr
+    
+    # 1. Correct family relationship prefix typos (e.g. WIO, SIO, WlO)
+    addr = re.sub(r'\bWIO\b', 'W/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bWlO\b', 'W/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bSIO\b', 'S/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bSlO\b', 'S/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bDIO\b', 'D/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bDlO\b', 'D/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bCIO\b', 'C/O', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bClO\b', 'C/O', addr, flags=re.IGNORECASE)
+    
+    # 2. Correct Jamshedpur spelling misreads
+    addr = re.sub(r'\bIamshedpur\b', 'Jamshedpur', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\blamshedpur\b', 'Jamshedpur', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bJamsedpur\b', 'Jamshedpur', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bJamshespur\b', 'Jamshedpur', addr, flags=re.IGNORECASE)
+    
+    # 3. Correct Singhbhum spelling misreads
+    addr = re.sub(r'\bfinghbhum\b', 'Singhbhum', addr, flags=re.IGNORECASE)
+    addr = re.sub(r'\bsingbhum\b', 'Singhbhum', addr, flags=re.IGNORECASE)
+    
+    # 4. Correct Jamshedpur PIN code 3 -> 8 misreads (e.g. 331012 -> 831012)
+    if "jamshedpur" in addr.lower() or "jharkhand" in addr.lower() or "singhbhum" in addr.lower():
+        addr = re.sub(r'\b3310(\d{2})\b', r'8310\1', addr)
+        addr = re.sub(r'\b331(\d{3})\b', r'831\1', addr)
+
+    return addr
+
+
 def extract_address(text: str, lines: list, doc_type: str = "generic") -> str | None:
     """
     Extract address from OCR text, preventing line drops for parent/guardian lines.
@@ -483,7 +576,7 @@ def extract_address(text: str, lines: list, doc_type: str = "generic") -> str | 
             result = re.sub(r'\s+', ' ', result)
             result = re.sub(r'^D/\s*', 'D/O ', result)
             result = re.sub(r'\s{2,}', ' ', result).strip().strip(',;- ')
-            return result
+            return post_process_address(result)
 
     # Strategy 2: Fallback to context anchoring via postal codes
     for idx, line in enumerate(lines):
@@ -506,7 +599,8 @@ def extract_address(text: str, lines: list, doc_type: str = "generic") -> str | 
                 result = ' '.join(addr_lines)
                 result = re.sub(r'\b\d\b', '', result)
                 result = re.sub(r'\s+', ' ', result)
-                return re.sub(r'\s{2,}', ' ', result).strip().strip(',;- ')
+                result = re.sub(r'\s{2,}', ' ', result).strip().strip(',;- ')
+                return post_process_address(result)
 
     return None
 
@@ -983,9 +1077,12 @@ def perform_ocr_and_parse(image_path: str) -> dict:
             "traceback": traceback.format_exc()
         }
 
+    # --- Run pre-trained fraud & splice checks ---
+    fraud_result = inspect_document_authenticity(image_path)
+
     # --- Validate Extracted Details ---
-    # Throw an error if required details are hidden or illegible
-    if not extracted.get("document_number"):
+    # Throw an error if required details are hidden or illegible, UNLESS the document was flagged as fraud
+    if not extracted.get("document_number") and not fraud_result.get("is_flagged", False):
         return {
             "success": False,
             "message": "Critical details like Document Number are missing or hidden. Please ensure the full document is visible and legible."
@@ -1005,14 +1102,16 @@ def perform_ocr_and_parse(image_path: str) -> dict:
         "success": True,
         "document_type": doc_type,
         "data": {
-            "document_number": extracted.get("document_number"),
-            "full_name":       extracted.get("full_name"),
-            "date_of_birth":   extracted.get("date_of_birth"),
-            "gender":          extracted.get("gender"),
-            "address":         extracted.get("address")
+            "document_number": extracted.get("document_number") or "",
+            "full_name":       extracted.get("full_name") or "",
+            "date_of_birth":   extracted.get("date_of_birth") or "",
+            "gender":          extracted.get("gender") or "",
+            "address":         extracted.get("address") or ""
         },
         "raw_text": raw_text,
-        "accuracy": accuracy_level
+        "accuracy": accuracy_level,
+        "is_flagged": fraud_result.get("is_flagged", False),
+        "reasons": fraud_result.get("reasons", [])
     }
 
 

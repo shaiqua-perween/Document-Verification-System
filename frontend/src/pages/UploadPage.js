@@ -9,6 +9,8 @@ function UploadPage() {
   // Component State variables
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
+  const [selfieFile, setSelfieFile] = useState(null);
+  const [selfiePreviewUrl, setSelfiePreviewUrl] = useState('');
   const [extractedData, setExtractedData] = useState(null);
   const [selectedDocType, setSelectedDocType] = useState('');
   const [, setUserLocation] = useState({ latitude: null, longitude: null });
@@ -37,6 +39,20 @@ function UploadPage() {
     setFile(selectedFile);
     setPreviewUrl(URL.createObjectURL(selectedFile));
     setExtractedData(null); // Reset previous OCR extracts
+  };
+
+  const handleSelfieSelected = (selectedSelfie) => {
+    if (!selectedSelfie) {
+      setSelfieFile(null);
+      if (selfiePreviewUrl) {
+        URL.revokeObjectURL(selfiePreviewUrl);
+      }
+      setSelfiePreviewUrl('');
+      return;
+    }
+    setSelfieFile(selectedSelfie);
+    setSelfiePreviewUrl(URL.createObjectURL(selectedSelfie));
+    setExtractedData(null);
   };
 
   const getCurrentLocation = () => {
@@ -68,7 +84,7 @@ function UploadPage() {
 
   // Sends the image to the FastAPI server 
   const handleExtract = async () => {
-    if (!file) return;
+    if (!file || !selectedDocType || !selfieFile) return;
     
     setIsLoading(true);
     try {
@@ -79,7 +95,7 @@ function UploadPage() {
         showNotification('warning', 'Location access unavailable. Upload will continue without GPS coordinates.');
       }
 
-      const data = await apiService.uploadDocument(file, coords.latitude, coords.longitude);
+      const data = await apiService.uploadDocument(file, coords.latitude, coords.longitude, selfieFile);
       
       if (selectedDocType && data.document_type !== "Unknown" && data.document_type !== selectedDocType) {
         showNotification('danger', `Mismatch Error: You selected ${selectedDocType} but uploaded a ${data.document_type}.`);
@@ -88,7 +104,11 @@ function UploadPage() {
       }
       
       setExtractedData(data);
-      showNotification('success', `Extraction Complete! Classified document as ${data.document_type}. Accuracy Level: ${data.accuracy}%`);
+      let successMsg = `Extraction Complete! Classified document as ${data.document_type}. Accuracy Level: ${data.accuracy}%`;
+      if (data.biometric_score !== null && data.biometric_score !== undefined) {
+        successMsg += ` | Biometric Match: ${data.biometric_score}%`;
+      }
+      showNotification('success', successMsg);
     } catch (err) {
       const errMsg = err.response?.data?.detail || 'Failed to extract text. Make sure API Key is valid.';
       showNotification('danger', errMsg);
@@ -123,7 +143,11 @@ function UploadPage() {
     setIsSaving(true);
     try {
       await apiService.saveRecord(recordPayload);
-      showNotification('success', 'Verification record successfully saved to database!');
+      let successMsg = 'Verification record successfully saved to database!';
+      if (recordPayload.biometric_score !== null && recordPayload.biometric_score !== undefined) {
+        successMsg += ` (Biometric Match: ${recordPayload.biometric_score}%)`;
+      }
+      showNotification('success', successMsg);
       
       // Clear forms after successful save
       handleReset();
@@ -143,6 +167,11 @@ function UploadPage() {
       URL.revokeObjectURL(previewUrl); // Clean browser memory leak
     }
     setPreviewUrl('');
+    setSelfieFile(null);
+    if (selfiePreviewUrl) {
+      URL.revokeObjectURL(selfiePreviewUrl);
+    }
+    setSelfiePreviewUrl('');
     setExtractedData(null);
   };
 
@@ -191,6 +220,9 @@ function UploadPage() {
             file={file}
             previewUrl={previewUrl}
             onFileSelected={handleFileSelected}
+            selfieFile={selfieFile}
+            selfiePreviewUrl={selfiePreviewUrl}
+            onSelfieSelected={handleSelfieSelected}
             onExtract={handleExtract}
             isLoading={isLoading}
             onReset={handleReset}

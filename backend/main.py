@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 
 # Import the database engine, Base class, and API routes
 from database import engine, Base
-from routes import records, auth
+from routes import records, auth, chatbot
 from sqlalchemy import text
 
 # 1. Create database tables automatically on application startup
@@ -82,6 +82,66 @@ try:
             if not column_exists:
                 conn.execute(text(f"ALTER TABLE users ADD COLUMN {column_name} {column_def}"))
                 conn.commit()
+
+        # Check if is_flagged column exists in records table
+        result = conn.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.COLUMNS 
+                WHERE TABLE_NAME='records' AND COLUMN_NAME='is_flagged'
+            )
+        """))
+        is_flagged_exists = result.scalar()
+        if not is_flagged_exists:
+            conn.execute(text("ALTER TABLE records ADD COLUMN is_flagged BOOLEAN DEFAULT FALSE"))
+            conn.commit()
+            
+        # Check if flagged_reasons column exists in records table
+        result = conn.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.COLUMNS 
+                WHERE TABLE_NAME='records' AND COLUMN_NAME='flagged_reasons'
+            )
+        """))
+        flagged_reasons_exists = result.scalar()
+        if not flagged_reasons_exists:
+            conn.execute(text("ALTER TABLE records ADD COLUMN flagged_reasons TEXT"))
+            conn.commit()
+
+        # Check if selfie_path column exists in records table
+        result = conn.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.COLUMNS 
+                WHERE TABLE_NAME='records' AND COLUMN_NAME='selfie_path'
+            )
+        """))
+        selfie_path_exists = result.scalar()
+        if not selfie_path_exists:
+            conn.execute(text("ALTER TABLE records ADD COLUMN selfie_path VARCHAR"))
+            conn.commit()
+
+        # Check if biometric_score column exists in records table
+        result = conn.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.COLUMNS 
+                WHERE TABLE_NAME='records' AND COLUMN_NAME='biometric_score'
+            )
+        """))
+        biometric_score_exists = result.scalar()
+        if not biometric_score_exists:
+            conn.execute(text("ALTER TABLE records ADD COLUMN biometric_score INTEGER"))
+            conn.commit()
+
+        # Check if biometric_status column exists in records table
+        result = conn.execute(text("""
+            SELECT EXISTS (
+                SELECT 1 FROM information_schema.COLUMNS 
+                WHERE TABLE_NAME='records' AND COLUMN_NAME='biometric_status'
+            )
+        """))
+        biometric_status_exists = result.scalar()
+        if not biometric_status_exists:
+            conn.execute(text("ALTER TABLE records ADD COLUMN biometric_status VARCHAR DEFAULT 'Not Performed'"))
+            conn.commit()
 except Exception as e:
     # If table doesn't exist yet, it will be created by Base.metadata.create_all()
     print(f"Column check skipped: {e}")
@@ -120,6 +180,7 @@ app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 # 5. Include API Routes
 app.include_router(auth.router)
 app.include_router(records.router)
+app.include_router(chatbot.router)
 
 # Route to handle favicon.ico requests (silences browser console 404 warnings)
 from fastapi import Response

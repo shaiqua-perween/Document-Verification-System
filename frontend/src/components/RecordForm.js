@@ -11,7 +11,12 @@ const RecordForm = ({ extractedData, onSave, onReset, isSaving }) => {
     address: '',
     image_path: '',
     extracted_text: '',
-    accuracy: null
+    accuracy: null,
+    is_flagged: false,
+    flagged_reasons: '',
+    selfie_path: '',
+    biometric_score: null,
+    biometric_status: 'Not Performed'
   });
 
   const [validationErrors, setValidationErrors] = useState({});
@@ -28,7 +33,12 @@ const RecordForm = ({ extractedData, onSave, onReset, isSaving }) => {
         address: extractedData.address || '',
         image_path: extractedData.image_path || '',
         extracted_text: extractedData.raw_text || extractedData.extracted_text || '',
-        accuracy: extractedData.accuracy !== undefined ? extractedData.accuracy : null
+        accuracy: extractedData.accuracy !== undefined ? extractedData.accuracy : null,
+        is_flagged: extractedData.is_flagged || false,
+        flagged_reasons: extractedData.reasons ? extractedData.reasons.join(', ') : '',
+        selfie_path: extractedData.selfie_path || '',
+        biometric_score: extractedData.biometric_score !== undefined ? extractedData.biometric_score : null,
+        biometric_status: extractedData.biometric_status || 'Not Performed'
       });
       setValidationErrors({});
     } else {
@@ -42,10 +52,16 @@ const RecordForm = ({ extractedData, onSave, onReset, isSaving }) => {
       document_type: 'Unknown',
       document_number: '',
       age_or_dob: '',
+      gender: '',
       address: '',
       image_path: '',
       extracted_text: '',
-      accuracy: null
+      accuracy: null,
+      is_flagged: false,
+      flagged_reasons: '',
+      selfie_path: '',
+      biometric_score: null,
+      biometric_status: 'Not Performed'
     });
     setValidationErrors({});
   };
@@ -120,6 +136,11 @@ const RecordForm = ({ extractedData, onSave, onReset, isSaving }) => {
   const handleSubmit = (e) => {
     e.preventDefault();
 
+    if (!formData.image_path || !formData.image_path.trim()) {
+      alert("No document uploaded. Please upload a document and run the 'Extract Data' step first.");
+      return;
+    }
+
     // Validate all fields before submitting
     const nameError = validateField('name', formData.name);
     const numError = validateField('document_number', formData.document_number);
@@ -147,7 +168,12 @@ const RecordForm = ({ extractedData, onSave, onReset, isSaving }) => {
       document_number: formData.document_number,
       image_path: formData.image_path,
       extracted_text: formData.extracted_text,
-      accuracy: formData.accuracy
+      accuracy: formData.accuracy,
+      is_flagged: formData.is_flagged,
+      flagged_reasons: formData.flagged_reasons,
+      selfie_path: formData.selfie_path,
+      biometric_score: formData.biometric_score,
+      biometric_status: formData.biometric_status
     });
   };
 
@@ -165,6 +191,19 @@ return (
     )}
     <form onSubmit={handleSubmit} className="d-flex flex-column justify-content-between h-100">
           <div>
+            {formData.is_flagged && (
+              <div className="alert alert-danger border-danger-subtle rounded-3 p-3 mb-3 d-flex align-items-start gap-2 shadow-xs">
+                <span className="fs-6 text-danger" style={{ marginTop: '-2px' }}>⚠️</span>
+                <div>
+                  <h6 className="alert-heading fw-bold text-danger mb-1 font-outfit extra-small">
+                    Image Tampering/Forgery Detected
+                  </h6>
+                  <p className="extra-small m-0 text-danger-emphasis" style={{ fontSize: '0.75rem' }}>
+                    Flagged anomalies: {formData.flagged_reasons}
+                  </p>
+                </div>
+              </div>
+            )}
             <div className="row g-3">
               {/* Document Type Dropdown */}
               <div className="col-md-6">

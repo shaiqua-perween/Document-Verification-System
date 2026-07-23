@@ -127,7 +127,7 @@ const apiService = {
     return response.data;
   },
 
-  uploadDocument: async (file, latitude = null, longitude = null) => {
+  uploadDocument: async (file, latitude = null, longitude = null, selfie = null) => {
     const formData = new FormData();
     formData.append('file', file);
     if (latitude !== null) {
@@ -135,6 +135,9 @@ const apiService = {
     }
     if (longitude !== null) {
       formData.append('longitude', longitude);
+    }
+    if (selfie !== null) {
+      formData.append('selfie', selfie);
     }
 
     const response = await apiClient.post('/api/records/upload', formData, {

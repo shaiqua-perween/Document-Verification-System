@@ -61,6 +61,11 @@ class RecordBase(BaseModel):
     document_number: str
     accuracy: Optional[int] = None
     remarks: Optional[str] = None
+    is_flagged: Optional[bool] = False
+    flagged_reasons: Optional[str] = None
+    selfie_path: Optional[str] = None
+    biometric_score: Optional[int] = None
+    biometric_status: Optional[str] = "Not Performed"
 
 # 2. Schema used to create a new database record
 class RecordCreate(RecordBase):
@@ -76,6 +81,7 @@ class RecordResponse(RecordBase):
     status: str
     user_id: Optional[int] = None
     submitter_contact: Optional[str] = None
+    ai_trust_score: Optional[dict] = None
     created_at: datetime
 
     # Pydantic v2 configuration to allow ORM model reading
@@ -91,3 +97,5 @@ class OCRResponse(BaseModel):
     gender: Optional[str] = None
     raw_text: str
     accuracy: Optional[int] = None
+    is_flagged: Optional[bool] = False
+    reasons: Optional[list[str]] = None

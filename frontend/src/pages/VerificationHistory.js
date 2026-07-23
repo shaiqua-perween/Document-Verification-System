@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FiEye, FiTrash2, FiSearch, FiLayers, FiRefreshCw, FiShare2, FiDownloadCloud, FiSliders, FiDownload } from 'react-icons/fi';
+import { FiSearch, FiLayers, FiRefreshCw, FiShare2, FiDownloadCloud } from 'react-icons/fi';
 import apiService from '../services/api';
 import RecordDetailsModal from '../components/RecordDetailsModal';
 
@@ -88,7 +88,6 @@ function VerificationHistory() {
     switch (status) {
       case 'Verified': return 'bg-success-subtle text-success border border-success-subtle';
       case 'Rejected': return 'bg-danger-subtle text-danger border border-danger-subtle';
-      case 'Under Review': return 'bg-info-subtle text-info border border-info-subtle';
       case 'Returned': return 'bg-warning-subtle text-warning border border-warning-subtle';
       default: return 'bg-warning-subtle text-warning border border-warning-subtle';
     }
@@ -96,14 +95,14 @@ function VerificationHistory() {
 
   const getRewardPoints = (record) => {
     const basePoints = {
-      Aadhaar: 80,
-      PAN: 70,
-      'Driving License': 90,
-      'Voter ID': 75
+      Aadhaar: 100,
+      PAN: 90,
+      'Driving License': 110,
+      'Voter ID': 95
     };
 
-    const typePoints = basePoints[record.document_type] || 60;
-    const accuracyBonus = record.accuracy >= 90 ? 25 : record.accuracy >= 70 ? 10 : 0;
+    const typePoints = basePoints[record.document_type] || 80;
+    const accuracyBonus = record.accuracy >= 90 ? 30 : record.accuracy >= 70 ? 15 : 0;
 
     return record.status === 'Verified' ? typePoints + accuracyBonus : 0;
   };

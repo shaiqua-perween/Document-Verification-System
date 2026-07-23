@@ -1,5 +1,5 @@
 import datetime
-from sqlalchemy import Column, Integer, String, Text, DateTime
+from sqlalchemy import Column, Integer, String, Text, DateTime, Boolean
 from database import Base
 
 class User(Base):
@@ -42,6 +42,11 @@ class Record(Base):
     status = Column(String, default="Pending", nullable=False)
     accuracy = Column(Integer, nullable=True)
     remarks = Column(Text, nullable=True)
+    is_flagged = Column(Boolean, default=False, nullable=True)
+    flagged_reasons = Column(Text, nullable=True)
+    selfie_path = Column(String, nullable=True)
+    biometric_score = Column(Integer, nullable=True)
+    biometric_status = Column(String, default="Not Performed", nullable=True)
     user_id = Column(Integer, index=True, nullable=True) # Linked to submitter
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 

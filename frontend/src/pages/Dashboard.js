@@ -388,7 +388,8 @@ function Dashboard({ onViewDetails }) {
             <table className="table table-hover align-middle mb-0">
               <thead className="table-light border-0 d-table-header-group">
                 <tr className="d-table-row">
-                  <th className="px-4 py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">Document Details</th>
+                  <th className="px-4 py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">ID</th>
+                  <th className="py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">Name</th>
                   <th className="py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">Type</th>
                   <th className="py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">Document Number</th>
                   <th className="py-3 border-0 text-muted fw-bold extra-small text-uppercase d-table-cell" scope="col">Uploaded On</th>
@@ -400,16 +401,16 @@ function Dashboard({ onViewDetails }) {
               <tbody>
                 {currentRecords.length === 0 ? (
                   <tr>
-                    <td colSpan="7" className="text-center py-5 text-muted">
+                    <td colSpan="8" className="text-center py-5 text-muted">
                       {searchTerm || filterStatus !== 'All' ? 'No records matching filters.' : 'No records found in database. Start by uploading a document in the "Upload Document" tab.'}
                     </td>
                   </tr>
                 ) : (
                   currentRecords.map((record) => (
                     <tr key={record.id} className="border-bottom border-light">
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 text-dark fw-semibold small">DV-{record.id}</td>
+                      <td className="py-3">
                         <div className="fw-bold text-dark text-truncate" style={{ maxWidth: '200px' }}>{record.name || 'N/A'}</div>
-                        <div className="text-muted extra-small text-truncate" style={{ maxWidth: '250px' }}>{record.address || 'No Address'}</div>
                       </td>
                       <td className="py-3">
                         <span className="badge bg-light text-dark border px-2 py-1 rounded">

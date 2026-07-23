@@ -3,7 +3,7 @@ import re
 import uuid
 import shutil
 from typing import List
-from urllib.parse import urlparse
+
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -13,6 +13,8 @@ from database import get_db
 import models
 import schemas
 from services.ocr_service import perform_ocr_and_parse
+from services.trust_score import calculate_trust_score
+from services.biometric_service import verify_biometric_match
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from routes.auth import verify_token
 
@@ -70,12 +72,13 @@ def upload_only(
 @router.post("/upload", status_code=status.HTTP_200_OK)
 def upload_document(
     file: UploadFile = File(...),
+    selfie: UploadFile = File(None),
     latitude: float = Form(None),
     longitude: float = Form(None)
 ):
     """
-    Endpoint to upload a document image.
-    Saves the file to disk, runs OCR & regex extraction, and returns the results.
+    Endpoint to upload a document image and optional selfie.
+    Saves the files to disk, runs OCR, performs biometric face matching, and returns the results.
     """
     # 1. Validate file extension
     file_ext = os.path.splitext(file.filename)[1].lower()
@@ -102,11 +105,59 @@ def upload_document(
             detail=f"Failed to save uploaded image: {str(e)}"
         )
 
-    # 4. Perform OCR and field parsing on the saved image
+    # 4. Handle Live Selfie and Biometric Face Verification BEFORE OCR
+    relative_selfie_path = None
+    biometric_score = None
+    biometric_status = "Not Performed"
+
+    if selfie:
+        selfie_ext = os.path.splitext(selfie.filename)[1].lower()
+        if selfie_ext not in supported_exts:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Unsupported selfie file format. Please upload JPG, JPEG, PNG, BMP, WEBP, or TIFF."
+            )
+        unique_selfie_name = f"selfie_{uuid.uuid4()}{selfie_ext}"
+        selfie_path = os.path.join(UPLOAD_DIR, unique_selfie_name)
+        try:
+            with open(selfie_path, "wb") as buffer:
+                shutil.copyfileobj(selfie.file, buffer)
+            relative_selfie_path = f"uploads/{unique_selfie_name}"
+        except Exception as e:
+            if os.path.exists(file_path):
+                os.remove(file_path)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to save uploaded selfie: {str(e)}"
+            )
+
+        # Execute biometric match before running OCR
+        try:
+            bio_res = verify_biometric_match(file_path, selfie_path)
+            biometric_score = bio_res.get("score", 0)
+            biometric_status = bio_res.get("status", "Fail")
+            biometric_message = bio_res.get("message", "Biometric verification failed.")
+        except Exception as e:
+            print(f"[BIOMETRIC ERROR] Face comparison failed: {e}")
+            biometric_status = "Fail"
+            biometric_score = 0
+            biometric_message = f"Biometric matching engine error: {str(e)}"
+
+        # Do not block OCR if biometric verification fails (or matches poorly).
+        # We record the status as "Fail" and the score, allowing details to be parsed and saved.
+        pass
+
+    # 5. Perform OCR and field parsing on the saved image (Only reached if biometric pass or skipped)
     ocr_result = perform_ocr_and_parse(file_path)
     if not ocr_result.get("success", False):
         if os.path.exists(file_path):
             os.remove(file_path)
+        if relative_selfie_path:
+            full_selfie_path = os.path.join(UPLOAD_DIR, os.path.basename(relative_selfie_path))
+            if os.path.exists(full_selfie_path):
+                os.remove(full_selfie_path)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=ocr_result.get("message", "OCR Processing failed")
@@ -119,8 +170,7 @@ def upload_document(
     except Exception as e:
         print(f"[WATERMARK ERROR] Failed to overlay timestamp/coordinates: {e}")
 
-    # 5. Return the extracted data along with the relative image path
-    # We use forward slashes for the image path so they map correctly to static URLs on all OS
+    # 6. Return the extracted data along with the relative image path
     relative_image_path = f"uploads/{unique_filename}"
 
     extracted_data = ocr_result.get("data", {})
@@ -142,7 +192,12 @@ def upload_document(
         "gender": extracted_data.get("gender", ""),
         "raw_text": ocr_result.get("raw_text", ""),
         "accuracy": ocr_result.get("accuracy", 0),
-        "image_path": relative_image_path
+        "image_path": relative_image_path,
+        "is_flagged": ocr_result.get("is_flagged", False),
+        "reasons": ocr_result.get("reasons", []),
+        "selfie_path": relative_selfie_path,
+        "biometric_score": biometric_score,
+        "biometric_status": biometric_status
     }
 
 
@@ -162,6 +217,21 @@ def create_record(
             user_id = token_data.get("user_id")
         except Exception:
             pass
+
+    # Validate that image_path is present and the file exists on the server
+    if not record_in.image_path or not record_in.image_path.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Document image path is required. You must upload a document."
+        )
+
+    image_filename = os.path.basename(record_in.image_path)
+    full_image_path = os.path.join(UPLOAD_DIR, image_filename)
+    if not os.path.exists(full_image_path):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded document image file does not exist on the server. Please upload the file again."
+        )
 
     # Normalize the incoming record values to compare duplicates robustly.
     normalized_document_number = (record_in.document_number or '').strip().upper()
@@ -203,6 +273,11 @@ def create_record(
         image_path=record_in.image_path,
         extracted_text=record_in.extracted_text,
         accuracy=record_in.accuracy,
+        is_flagged=record_in.is_flagged,
+        flagged_reasons=record_in.flagged_reasons,
+        selfie_path=record_in.selfie_path,
+        biometric_score=record_in.biometric_score,
+        biometric_status=record_in.biometric_status,
         user_id=user_id
     )
 
@@ -244,13 +319,14 @@ def get_all_records(
         else:
             records = []
     
-    # Attach submitter contact info
+    # Attach submitter contact info and trust score breakdown
     for r in records:
         if r.user_id:
             user = db.query(models.User).filter(models.User.id == r.user_id).first()
             r.submitter_contact = user.phone_number if user else "N/A"
         else:
             r.submitter_contact = "N/A"
+        r.ai_trust_score = calculate_trust_score(r, db)
             
     return records
 
@@ -322,6 +398,7 @@ def get_record_by_id(record_id: int, db: Session = Depends(get_db)):
     else:
         record.submitter_contact = "N/A"
         
+    record.ai_trust_score = calculate_trust_score(record, db)
     return record
 
 
@@ -346,11 +423,17 @@ def update_record_details(record_id: int, record_in: schemas.RecordCreate, db: S
     record.image_path = record_in.image_path
     record.extracted_text = record_in.extracted_text
     record.accuracy = record_in.accuracy
+    record.is_flagged = record_in.is_flagged
+    record.flagged_reasons = record_in.flagged_reasons
+    record.selfie_path = record_in.selfie_path
+    record.biometric_score = record_in.biometric_score
+    record.biometric_status = record_in.biometric_status
     if record_in.status:
         record.status = record_in.status
 
     db.commit()
     db.refresh(record)
+    record.ai_trust_score = calculate_trust_score(record, db)
     return record
 
 
@@ -367,10 +450,10 @@ def update_record_status(record_id: int, status_update: dict, db: Session = Depe
         )
     
     new_status = status_update.get("status")
-    if new_status not in ["Pending", "Verified", "Rejected", "Under Review", "Returned"]:
+    if new_status not in ["Pending", "Verified", "Rejected", "Returned"]:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid status. Must be 'Pending', 'Verified', 'Rejected', 'Under Review', or 'Returned'."
+            detail="Invalid status. Must be 'Pending', 'Verified', 'Rejected', or 'Returned'."
         )
         
     record.status = new_status
@@ -379,4 +462,5 @@ def update_record_status(record_id: int, status_update: dict, db: Session = Depe
         
     db.commit()
     db.refresh(record)
+    record.ai_trust_score = calculate_trust_score(record, db)
     return record

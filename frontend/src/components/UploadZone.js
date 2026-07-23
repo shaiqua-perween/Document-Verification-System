@@ -1,11 +1,86 @@
-import React, { useState, useRef } from 'react';
-import { FiUploadCloud, FiFileText, FiRefreshCw, FiInfo } from 'react-icons/fi';
+import React, { useState, useRef, useEffect } from 'react';
+import { FiUploadCloud, FiFileText, FiRefreshCw, FiInfo, FiCamera, FiTrash2 } from 'react-icons/fi';
 
-const UploadZone = ({ onFileSelected, onExtract, isLoading, file, previewUrl, onReset, selectedDocType, setSelectedDocType }) => {
+const UploadZone = ({ 
+  onFileSelected, 
+  onExtract, 
+  isLoading, 
+  file, 
+  previewUrl, 
+  onReset, 
+  selectedDocType, 
+  setSelectedDocType,
+  selfieFile,
+  selfiePreviewUrl,
+  onSelfieSelected
+}) => {
   const [dragActive, setDragActive] = useState(false);
+  const [webcamActive, setWebcamActive] = useState(false);
+  const [mediaStream, setMediaStream] = useState(null);
+  
   const inputRef = useRef(null);
+  const videoRef = useRef(null);
 
-  // 1. Handle drag events
+  // Stop webcam tracks if component unmounts to prevent active camera light remaining on
+  useEffect(() => {
+    return () => {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [mediaStream]);
+
+  const startWebcam = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { width: { ideal: 480 }, height: { ideal: 480 }, facingMode: "user" } 
+      });
+      setMediaStream(stream);
+      setWebcamActive(true);
+      // Wait short frame for video element to mount in DOM
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+        }
+      }, 150);
+    } catch (err) {
+      alert("Webcam access denied or unavailable. Please check your camera permissions.");
+      console.error(err);
+    }
+  };
+
+  const stopWebcam = () => {
+    if (mediaStream) {
+      mediaStream.getTracks().forEach(track => track.stop());
+      setMediaStream(null);
+    }
+    setWebcamActive(false);
+  };
+
+  const captureSelfie = () => {
+    if (videoRef.current) {
+      const video = videoRef.current;
+      const canvas = document.createElement('canvas');
+      canvas.width = video.videoWidth || 480;
+      canvas.height = video.videoHeight || 480;
+      
+      const ctx = canvas.getContext('2d');
+      // Mirror horizontal axis for standard selfie preview orientation
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      canvas.toBlob((blob) => {
+        if (blob) {
+          const selfieFileObj = new File([blob], "selfie.jpg", { type: "image/jpeg" });
+          onSelfieSelected(selfieFileObj);
+          stopWebcam();
+        }
+      }, 'image/jpeg', 0.95);
+    }
+  };
+
+  // 1. Handle drag events for document
   const handleDrag = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -16,7 +91,7 @@ const UploadZone = ({ onFileSelected, onExtract, isLoading, file, previewUrl, on
     }
   };
 
-  // 2. Handle drop event
+  // 2. Handle drop event for document
   const handleDrop = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -70,14 +145,99 @@ const UploadZone = ({ onFileSelected, onExtract, isLoading, file, previewUrl, on
       </div>
 
       {/* Upload Guidelines Alert */}
-      <div className="alert alert-warning border-warning-subtle bg-warning-subtle text-dark-emphasis p-2 rounded-3 mb-4 d-flex align-items-start gap-2 shadow-sm">
+      <div className="alert alert-warning border-warning-subtle bg-warning-subtle text-dark-emphasis p-2 rounded-3 mb-3 d-flex align-items-start gap-2 shadow-sm">
         <FiInfo size={18} className="text-warning flex-shrink-0 mt-1" />
         <span style={{ fontSize: '0.85rem', lineHeight: '1.4' }}>
-          <strong>Please note:</strong> Upload a single image document containing both the <strong>front side and back side</strong> in proper format and good quality for accurate verification.
+          <strong>Please note:</strong> Upload a single image document containing both the <strong>front side and back side</strong> in proper format.
         </span>
       </div>
+
+      {/* Biometric Webcam Capture Section */}
+      <div className="mb-4">
+        <label className="form-label fw-semibold small text-muted mb-1">
+          Biometric Verification (Live Webcam Selfie)
+        </label>
+        
+        {webcamActive ? (
+          /* Live Webcam Feed container */
+          <div className="border border-primary rounded-4 overflow-hidden bg-dark position-relative p-2 mb-3">
+            <video 
+              ref={videoRef} 
+              autoPlay 
+              playsInline 
+              className="w-100 rounded-3" 
+              style={{ height: '220px', objectFit: 'cover', transform: 'scaleX(-1)' }} 
+            />
+            <div className="d-flex justify-content-center gap-2 mt-2">
+              <button 
+                type="button" 
+                className="btn btn-success btn-sm fw-semibold rounded-pill py-1.5 px-3"
+                onClick={captureSelfie}
+              >
+                Capture Photo
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-outline-light btn-sm fw-semibold rounded-pill py-1.5 px-3"
+                onClick={stopWebcam}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Normal State: button or captured preview */
+          <div className="d-flex align-items-center gap-3 p-3 bg-light rounded-3 border border-secondary-subtle">
+            {!selfieFile ? (
+              <button
+                type="button"
+                className="btn btn-sm btn-primary fw-semibold rounded-pill py-1.5 px-3 d-flex align-items-center gap-1.5"
+                onClick={startWebcam}
+                disabled={isLoading}
+              >
+                <FiCamera size={14} />
+                Open Webcam
+              </button>
+            ) : (
+              <div className="position-relative border rounded-circle overflow-hidden flex-shrink-0" style={{ width: '48px', height: '48px' }}>
+                <img src={selfiePreviewUrl} alt="Selfie Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              </div>
+            )}
+            
+            <div className="overflow-hidden flex-grow-1">
+              <p className="mb-0 text-dark fw-medium small text-truncate">
+                {selfieFile ? "Live Selfie Captured" : "No webcam selfie taken"}
+              </p>
+              <p className="mb-0 text-muted extra-small">
+                {selfieFile ? "Ready for biometric match" : "Required for identity match"}
+              </p>
+            </div>
+
+            {selfieFile && (
+              <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary rounded-pill py-1 px-2.5 extra-small"
+                  onClick={startWebcam}
+                  disabled={isLoading}
+                >
+                  Retake
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger rounded-pill py-1 px-2.5 extra-small"
+                  onClick={() => onSelfieSelected(null)}
+                  disabled={isLoading}
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
       
-      {/* Hidden file input */}
+      {/* Hidden file input for document */}
       <input
         ref={inputRef}
         type="file"
@@ -127,37 +287,43 @@ const UploadZone = ({ onFileSelected, onExtract, isLoading, file, previewUrl, on
                 <p className="mb-0 text-muted extra-small">{(file.size / 1024).toFixed(1)} KB</p>
               </div>
             </div>
-
-            <div className="d-grid gap-2">
-              <button
-                className="btn btn-primary btn-lg rounded-3 fw-semibold font-outfit d-flex align-items-center justify-content-center py-2"
-                onClick={onExtract}
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <>
-                    <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                    Running OCR Engine...
-                  </>
-                ) : (
-                  <>
-                    <FiRefreshCw className="me-2" />
-                    Extract Data
-                  </>
-                )}
-              </button>
-              
-              <button
-                className="btn btn-outline-secondary rounded-3 fw-semibold py-2"
-                onClick={onReset}
-                disabled={isLoading}
-              >
-                Reset / Change
-              </button>
-            </div>
           </div>
         </div>
       )}
+
+      <div className="d-grid gap-2 mt-4">
+        <button
+          className="btn btn-primary btn-lg rounded-3 fw-semibold font-outfit d-flex align-items-center justify-content-center py-2"
+          onClick={onExtract}
+          disabled={isLoading || !file || !selectedDocType || !selfieFile}
+        >
+          {isLoading ? (
+            <>
+              <span className="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+              Running OCR Engine...
+            </>
+          ) : (
+            <>
+              <FiRefreshCw className="me-2" />
+              Extract Data
+            </>
+          )}
+        </button>
+        
+        <button
+          className="btn btn-outline-secondary rounded-3 fw-semibold py-2"
+          onClick={onReset}
+          disabled={isLoading || !file}
+        >
+          Reset / Change
+        </button>
+
+        {(!selectedDocType || !selfieFile) && (
+          <div className="text-danger extra-small fw-semibold text-center mt-1 animate-pulse" style={{ fontSize: '0.78rem' }}>
+            ⚠️ Select Document Type and take a Live Selfie to extract data.
+          </div>
+        )}
+      </div>
     </div>
   );
 };
