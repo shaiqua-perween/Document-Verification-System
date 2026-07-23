@@ -99,5 +99,3 @@ To compile the `insightface` binaries on Windows, you must install the **C++ Bui
    npm start
    ```
 4. Access the web dashboard locally at `http://localhost:3000`.
-
-```
